@@ -64,6 +64,7 @@ jobs:
       - name: Validate
         env:
           TARGET: ${{ inputs.path }}
+        # Uses green-or-go-home's own uv.lock, so PyYAML is a pinned, hashed version.
         run: >-
-          uv run --no-project --with "pyyaml>=6.0"
+          uv run --project .green-or-go-home --locked --no-build --no-dev
           python .green-or-go-home/scripts/validate_skills.py "$TARGET"

@@ -52,7 +52,8 @@ jobs:
             echo "::error::release.yml must run on a tag push (got ref type '$REF_TYPE')."
             exit 1
           fi
-          version=$(uv run --no-project python - <<'EOF'
+          # Runner's system Python (3.11+ has tomllib); no packages are installed.
+          version=$(python3 - <<'EOF'
           import sys, tomllib
           project = tomllib.load(open("pyproject.toml", "rb")).get("project", {})
           if "version" not in project:

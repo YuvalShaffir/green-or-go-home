@@ -90,14 +90,17 @@ jobs:
           working-directory: ${{ inputs.working-directory }}
           enable-cache: true
 
+      # --locked: install exactly what uv.lock pins (fails if it is missing or stale).
+      # --no-build: never run setup scripts of third-party source distributions;
+      # the project itself is still built.
       - name: Install dependencies
-        run: uv sync --all-groups
+        run: uv sync --locked --no-build --all-groups
 
       - name: Ruff lint
-        run: uv run ruff check --output-format=github .
+        run: uv run --locked --no-build ruff check --output-format=github .
 
       - name: Ruff format
-        run: uv run ruff format --check .
+        run: uv run --locked --no-build ruff format --check .
 
       - name: Mypy
         env:
@@ -105,7 +108,7 @@ jobs:
         run: |
           # MYPY_ARGS is intentionally word-split so it can hold several arguments.
           # shellcheck disable=SC2086
-          uv run mypy $MYPY_ARGS
+          uv run --locked --no-build mypy $MYPY_ARGS
 
       - name: Pytest
         env:
@@ -116,7 +119,7 @@ jobs:
           if [ "$XML_REPORT" = "true" ]; then
             args+=(--cov-report=xml)
           fi
-          uv run pytest "${args[@]}"
+          uv run --locked --no-build pytest "${args[@]}"
 
       - name: Upload coverage-python
         if: matrix.python-version == needs.detect.outputs.coverage-python
@@ -144,8 +147,9 @@ jobs:
           cache: npm
           cache-dependency-path: ${{ inputs.working-directory }}/package-lock.json
 
+      # --ignore-scripts: dependency lifecycle scripts (postinstall etc.) don't run.
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --ignore-scripts
 
       - name: Run coverage
         run: npm run coverage

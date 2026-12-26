@@ -28,16 +28,22 @@ All third-party actions are pinned to full commit SHAs, and every job asks only 
 
 For uv-managed projects. On each Python version it runs:
 
-1. `uv sync --all-groups`
+1. `uv sync --locked --no-build --all-groups`
 2. `uv run ruff check .` and `uv run ruff format --check .`
 3. `uv run mypy <mypy-args>`
 4. `uv run pytest --cov --cov-fail-under=<coverage-min>`
+
+Every `uv` command also gets `--locked --no-build`. That has three effects:
+
+- **`uv.lock` must be committed and up to date.** Run `uv lock` locally after changing dependencies, or CI fails.
+- **Only exact versions are installed.** CI installs the versions and hashes pinned in `uv.lock`, nothing newer.
+- **Third-party source distributions are never built,** so their setup scripts never run. Your own project is still built. A dependency that publishes only an sdist, with no wheel, makes the install fail.
 
 The tools run through `uv run`, so `ruff`, `mypy`, `pytest` and `pytest-cov` must be in one of your dependency groups (for example `[dependency-groups] dev`).
 
 If `working-directory` has no `pyproject.toml`, the test job is skipped and a notice explains why. The run still passes.
 
-**Coverage artifacts:** only the **last** entry in `python-versions` also writes `coverage.xml`, which is uploaded as the artifact **`coverage-python`**. When `run-node` is `true`, a separate job runs `npm ci` and `npm run coverage` and uploads the lcov report as **`coverage-node`**. `sonarqube.yml` uses these artifacts.
+**Coverage artifacts:** only the **last** entry in `python-versions` also writes `coverage.xml`, which is uploaded as the artifact **`coverage-python`**. When `run-node` is `true`, a separate job runs `npm ci --ignore-scripts` and `npm run coverage` and uploads the lcov report as **`coverage-node`**. `sonarqube.yml` uses these artifacts. With `--ignore-scripts`, dependency install hooks such as `postinstall` don't run. Packages that download a binary at install time, such as Puppeteer, won't get it.
 
 | Input | Type | Default | Description |
 | --- | --- | --- | --- |
