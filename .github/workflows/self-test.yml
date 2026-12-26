@@ -2,7 +2,8 @@ name: Self-test
 
 # CI for this repository: lint every workflow in .github/workflows (including
 # python-ci, skills-validate, release, dependabot-auto-merge and sonarqube)
-# with actionlint, and run validate_skills.py's tests through our own python-ci.
+# with actionlint, run validate_skills.py's tests through our own python-ci,
+# and scan the result with our own sonarqube workflow.
 
 on:
   push:
@@ -52,3 +53,9 @@ jobs:
       id-token: write
     with:
       path: tests/fixtures/valid-repo
+
+  sonarqube:
+    name: SonarQube
+    needs: python
+    uses: ./.github/workflows/sonarqube.yml
+    secrets: inherit
