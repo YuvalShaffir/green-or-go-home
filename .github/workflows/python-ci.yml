@@ -24,6 +24,20 @@ on:
           pyproject.toml (e.g. its `files` setting).
         type: string
         default: "."
+      run-node:
+        description: >-
+          Also run `npm ci` and `npm run coverage` in working-directory and upload
+          the lcov report as the "coverage-node" artifact.
+        type: boolean
+        default: false
+      node-version:
+        description: Node.js version used when run-node is true.
+        type: string
+        default: lts/*
+      node-coverage-path:
+        description: Path to the lcov report produced by `npm run coverage`, relative to working-directory.
+        type: string
+        default: coverage/lcov.info
 
 permissions:
   contents: read
@@ -34,6 +48,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       has-pyproject: ${{ steps.check.outputs.has-pyproject }}
+      coverage-python: ${{ steps.check.outputs.coverage-python }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -41,7 +56,10 @@ jobs:
       - id: check
         env:
           WORKDIR: ${{ inputs.working-directory }}
+          PYTHON_VERSIONS: ${{ inputs.python-versions }}
         run: |
+          # The last matrix entry is the one that uploads coverage.xml.
+          echo "coverage-python=$(jq -r '.[-1] | tostring' <<<"$PYTHON_VERSIONS")" >> "$GITHUB_OUTPUT"
           if [ -f "$WORKDIR/pyproject.toml" ]; then
             echo "has-pyproject=true" >> "$GITHUB_OUTPUT"
           else
@@ -92,4 +110,49 @@ jobs:
       - name: Pytest
         env:
           COVERAGE_MIN: ${{ inputs.coverage-min }}
-        run: uv run pytest --cov --cov-report=term-missing --cov-fail-under="$COVERAGE_MIN"
+          XML_REPORT: ${{ matrix.python-version == needs.detect.outputs.coverage-python }}
+        run: |
+          args=(--cov --cov-report=term-missing --cov-fail-under="$COVERAGE_MIN")
+          if [ "$XML_REPORT" = "true" ]; then
+            args+=(--cov-report=xml)
+          fi
+          uv run pytest "${args[@]}"
+
+      - name: Upload coverage-python
+        if: matrix.python-version == needs.detect.outputs.coverage-python
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-python
+          path: ${{ inputs.working-directory }}/coverage.xml
+          if-no-files-found: error
+
+  node:
+    name: Node coverage
+    if: inputs.run-node
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ inputs.node-version }}
+          cache: npm
+          cache-dependency-path: ${{ inputs.working-directory }}/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run coverage
+        run: npm run coverage
+
+      - name: Upload coverage-node
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-node
+          path: ${{ inputs.working-directory }}/${{ inputs.node-coverage-path }}
+          if-no-files-found: error
