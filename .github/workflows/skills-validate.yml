@@ -1,0 +1,69 @@
+name: Validate skills
+
+# Validate the frontmatter of every */SKILL.md and agents/*.md in the caller's
+# repository with scripts/validate_skills.py from green-or-go-home, checked out
+# at exactly the ref the caller pinned (e.g. @v1).
+#
+# The calling job must grant `id-token: write`: the workflow reads its own ref
+# from the job's OIDC token (claim `job_workflow_sha`), which is the only reliable
+# way for a reusable workflow to know which version of itself is running.
+
+on:
+  workflow_call:
+    inputs:
+      path:
+        description: Directory to validate, relative to the caller's repo root.
+        type: string
+        default: "."
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate SKILL.md and agents/*.md
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # only used to read this workflow's own ref from the OIDC token
+    steps:
+      - name: Check out caller repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Resolve green-or-go-home ref
+        id: self
+        run: |
+          token=$(curl -sSf -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=green-or-go-home" | jq -r .value)
+          payload=$(cut -d. -f2 <<<"$token" | tr '_-' '/+')
+          while (( ${#payload} % 4 )); do payload+="="; done
+          claims=$(base64 -d <<<"$payload")
+          workflow_ref=$(jq -r .job_workflow_ref <<<"$claims")
+          sha=$(jq -r .job_workflow_sha <<<"$claims")
+          repo=${workflow_ref%%/.github/workflows/*}
+          echo "Using $repo at ${workflow_ref#*@} ($sha)"
+          {
+            echo "repository=$repo"
+            echo "sha=$sha"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Check out green-or-go-home
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ steps.self.outputs.repository }}
+          ref: ${{ steps.self.outputs.sha }}
+          path: .green-or-go-home
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.13"
+
+      - name: Validate
+        env:
+          TARGET: ${{ inputs.path }}
+        run: >-
+          uv run --no-project --with "pyyaml>=6.0"
+          python .green-or-go-home/scripts/validate_skills.py "$TARGET"

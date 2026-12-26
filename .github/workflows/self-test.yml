@@ -1,0 +1,54 @@
+name: Self-test
+
+# CI for this repository: lint every workflow in .github/workflows (including
+# python-ci, skills-validate, release, dependabot-auto-merge and sonarqube)
+# with actionlint, and run validate_skills.py's tests through our own python-ci.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  actionlint:
+    name: actionlint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install actionlint
+        env:
+          ACTIONLINT_VERSION: 1.7.12
+          # Download script pinned to the commit tagged v1.7.12.
+          SCRIPT_URL: https://raw.githubusercontent.com/rhysd/actionlint/914e7df21a07ef503a81201c76d2b11c789d3fca/scripts/download-actionlint.bash
+        run: bash <(curl -sSfL "$SCRIPT_URL") "$ACTIONLINT_VERSION"
+
+      - name: Lint workflows
+        run: ./actionlint -color
+
+  python:
+    name: Script tests
+    uses: ./.github/workflows/python-ci.yml
+    with:
+      mypy-args: "" # use [tool.mypy] files from pyproject.toml
+
+  skills-validate:
+    name: skills-validate (fixture)
+    # Dependabot runs cannot mint OIDC tokens, which this workflow needs.
+    if: github.actor != 'dependabot[bot]'
+    uses: ./.github/workflows/skills-validate.yml
+    permissions:
+      contents: read
+      id-token: write
+    with:
+      path: tests/fixtures/valid-repo

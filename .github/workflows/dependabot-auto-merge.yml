@@ -1,0 +1,43 @@
+name: Dependabot auto-merge
+
+# Enable GitHub auto-merge on pull requests opened by Dependabot. The PR merges
+# once branch protection's required checks pass. Call it from a workflow
+# triggered by `pull_request` (not `pull_request_target`).
+#
+# Requires "Allow auto-merge" in the repository settings and a branch
+# protection rule (or ruleset) with required status checks.
+
+on:
+  workflow_call:
+    inputs:
+      merge-method:
+        description: "How to merge once checks pass: squash, merge or rebase."
+        type: string
+        default: squash
+
+permissions: {}
+
+jobs:
+  auto-merge:
+    name: Enable auto-merge
+    runs-on: ubuntu-latest
+    # Author must be Dependabot, and so must whoever triggered this run, so a
+    # human push to a Dependabot branch does not get auto-merged.
+    if: >-
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.actor == 'dependabot[bot]'
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Enable auto-merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          MERGE_METHOD: ${{ inputs.merge-method }}
+        run: |
+          case "$MERGE_METHOD" in
+            squash|merge|rebase) ;;
+            *) echo "::error::merge-method must be squash, merge or rebase (got '$MERGE_METHOD')."; exit 1 ;;
+          esac
+          gh pr merge --auto "--$MERGE_METHOD" "$PR_URL"
