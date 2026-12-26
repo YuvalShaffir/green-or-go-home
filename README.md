@@ -2,6 +2,10 @@
 
 Shared GitHub Actions workflows for all my repos: lint, type-check, test, release. If it isn't green, it isn't going home.
 
+## Credits
+
+This setup was inspired by my genius friend Daniel Nachum ([@danielnachumdev](https://github.com/danielnachumdev)), whose [template](https://github.com/danielnachumdev/template), [skills](https://github.com/danielnachumdev/skills) and [quickpub](https://github.com/danielnachumdev/quickpub) repos showed me how a template, a skills library and shared CI fit together. Thanks, Daniel!
+
 Every workflow here is a [reusable workflow](https://docs.github.com/en/actions/sharing-automations/reusing-workflows) (`on: workflow_call`). Call one from another repo with:
 
 ```yaml
