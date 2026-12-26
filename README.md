@@ -20,6 +20,8 @@ All third-party actions are pinned to full commit SHAs, and every job asks only 
 | [`python-ci.yml`](#python-ciyml) | ruff, mypy and pytest + coverage on a Python version matrix, with uv |
 | [`skills-validate.yml`](#skills-validateyml) | Validates `*/SKILL.md` and `agents/*.md` frontmatter |
 | [`release.yml`](#releaseyml) | Tag check, `uv build`, PyPI Trusted Publishing, GitHub Release |
+| [`semver-label.yml`](#semver-labelyml-and-semver-releaseyml) | Requires one release label on each PR |
+| [`semver-release.yml`](#semver-labelyml-and-semver-releaseyml) | Tags the next version from PR labels and creates a GitHub Release |
 | [`dependabot-auto-merge.yml`](#dependabot-auto-mergeyml) | Turns on auto-merge (squash) for Dependabot PRs |
 | [`sonarqube.yml`](#sonarqubeyml) | SonarQube Cloud analysis using coverage from `python-ci.yml` (public repos only) |
 
@@ -146,6 +148,65 @@ jobs:
       id-token: write
 ```
 
+## `semver-label.yml` and `semver-release.yml`
+
+Automatic versions from PR labels. `semver-label.yml` checks that each PR has exactly one of these labels, and `semver-release.yml` reads them after the merge:
+
+| Label | v1.4.2 becomes |
+| --- | --- |
+| `bumpPatch` | v1.4.3 |
+| `bumpMinor` | v1.5.0 |
+| `bumpMajor` | v2.0.0 |
+| `noBump` | no release |
+
+- **Release tags are the version.** Nothing is committed, so it works with a protected `main`. With `build: true`, the version is written into `pyproject.toml` only while building. With no release yet, counting starts from v0.0.0.
+- **Every PR merged since the last release counts,** and the biggest bump wins. If a run fails or is skipped, the next one picks up its PRs.
+- **Commits pushed without a PR** don't cause a release.
+- **Dependabot PRs** without a release label count as `noBump`.
+
+| `semver-release.yml` input | Type | Default | Description |
+| --- | --- | --- | --- |
+| `build` | boolean | `false` | Build the uv project and attach the files to the release |
+| `python-version` | string | `"3.13"` | Python version used to build |
+| `move-major-tag` | boolean | `false` | Also point the major tag (`v1`) at the new release |
+
+It has one output, `tag`: the new release tag, or empty when nothing was released. `semver-label.yml` has no inputs.
+
+Create the labels once per repo:
+
+```bash
+for label in bumpPatch bumpMinor bumpMajor noBump; do gh label create "$label" --force; done
+```
+
+```yaml
+# .github/workflows/pr-label.yml
+name: PR label
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, labeled, unlabeled]
+
+jobs:
+  semver:
+    uses: YuvalShaffir/green-or-go-home/.github/workflows/semver-label.yml@v1
+```
+
+```yaml
+# .github/workflows/ci.yml, after the CI jobs
+  release:
+    needs: [python]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    uses: YuvalShaffir/green-or-go-home/.github/workflows/semver-release.yml@v1
+    permissions:
+      contents: write
+      pull-requests: read
+    with:
+      build: true
+```
+
+If the caller uses `concurrency`, cancel only pull request runs, so that a push can't stop a release halfway: `cancel-in-progress: ${{ github.event_name == 'pull_request' }}`.
+
+This doesn't publish to PyPI, and the tags it creates don't start other workflows, such as one that calls `release.yml`.
+
 ## `dependabot-auto-merge.yml`
 
 If the PR was opened by `dependabot[bot]`, and the run was also triggered by Dependabot, this runs `gh pr merge --auto --squash`. The PR then merges once your required checks pass. Only this job gets `contents: write` and `pull-requests: write`.
@@ -241,23 +302,7 @@ jobs:
 
 ### Cutting a release
 
-From an up-to-date `main` with green CI:
-
-```bash
-git switch main
-git pull --ff-only
-
-# 1. Create the immutable release tag and push it
-git tag -a v1.2.0 -m "v1.2.0"
-git push origin v1.2.0
-
-# 2. Move the major tag to the same commit and force-push it
-git tag -fa v1 -m "v1 -> v1.2.0" v1.2.0^{commit}
-git push origin v1 --force
-
-# Optional: publish release notes
-gh release create v1.2.0 --generate-notes --verify-tag
-```
+Put a release label on the PR. When it is merged and CI passes on `main`, [`self-test.yml`](.github/workflows/self-test.yml) creates the release and moves the major tag.
 
 To pin a caller exactly, use `@v1.2.0`, or the commit SHA with a `# v1.2.0` comment.
 
