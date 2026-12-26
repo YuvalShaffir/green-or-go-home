@@ -1,0 +1,15 @@
+name: Dependabot auto-merge
+
+# Dogfoods our own dependabot-auto-merge.yml: Dependabot PRs in this repo merge
+# (squash) once the required self-test checks pass.
+
+on: pull_request
+
+permissions: {}
+
+jobs:
+  auto-merge:
+    uses: ./.github/workflows/dependabot-auto-merge.yml
+    permissions:
+      contents: write
+      pull-requests: write

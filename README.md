@@ -273,6 +273,8 @@ actionlint
 
 [`self-test.yml`](.github/workflows/self-test.yml) runs actionlint on every workflow in `.github/workflows/`, runs the script's tests through `python-ci.yml`, and runs `skills-validate.yml` against `tests/fixtures/valid-repo`.
 
+Dependabot checks GitHub Actions and `uv.lock` every week. [`auto-merge.yml`](.github/workflows/auto-merge.yml) calls this repo's own `dependabot-auto-merge.yml`, so a Dependabot PR is squash-merged once the required checks pass. The required checks are actionlint and the Python 3.11–3.13 tests, set in a ruleset on `main`.
+
 ## License
 
 [MIT](LICENSE)
