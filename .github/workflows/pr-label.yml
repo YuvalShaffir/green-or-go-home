@@ -1,0 +1,17 @@
+name: PR label
+
+# Dogfoods our own semver-label.yml.
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, labeled, unlabeled]
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  semver:
+    uses: ./.github/workflows/semver-label.yml
