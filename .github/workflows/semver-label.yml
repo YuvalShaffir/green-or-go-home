@@ -1,0 +1,38 @@
+name: Semver label
+
+# Fail a pull request unless it has exactly one release label. semver-release.yml
+# reads the same labels after the merge to decide the next version.
+#
+# Call it on pull_request types opened, reopened, synchronize, labeled and
+# unlabeled, so that changing a label runs the check again.
+
+on:
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  label:
+    name: Release label
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require exactly one release label
+        env:
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: |
+          found=()
+          IFS=',' read -ra labels <<<"$LABELS"
+          for label in "${labels[@]}"; do
+            case "$label" in
+              bumpMajor|bumpMinor|bumpPatch|noBump) found+=("$label") ;;
+            esac
+          done
+          if [ "${#found[@]}" -eq 0 ] && [ "$AUTHOR" = "dependabot[bot]" ]; then
+            echo "Dependabot PR without a release label: counts as noBump."
+          elif [ "${#found[@]}" -ne 1 ]; then
+            echo "::error::Add exactly one of bumpMajor, bumpMinor, bumpPatch or noBump (found: ${found[*]:-none})."
+            exit 1
+          else
+            echo "Release label: ${found[0]}"
+          fi

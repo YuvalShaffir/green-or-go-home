@@ -3,7 +3,8 @@ name: Self-test
 # CI for this repository: lint every workflow in .github/workflows (including
 # python-ci, skills-validate, release, dependabot-auto-merge and sonarqube)
 # with actionlint, run validate_skills.py's tests through our own python-ci,
-# and scan the result with our own sonarqube workflow.
+# and scan the result with our own sonarqube workflow. Pushes to main are then
+# released with our own semver-release workflow, which also moves the v1 tag.
 
 on:
   push:
@@ -16,7 +17,7 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }} # never cancel a release
 
 jobs:
   actionlint:
@@ -65,3 +66,14 @@ jobs:
     needs: python
     uses: ./.github/workflows/sonarqube.yml
     secrets: inherit
+
+  release:
+    name: Release
+    needs: [actionlint, python, skills-validate]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/semver-release.yml
+    permissions:
+      contents: write
+      pull-requests: read
+    with:
+      move-major-tag: true
