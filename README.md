@@ -16,7 +16,7 @@ All third-party actions are pinned to full commit SHAs, and every job asks only 
 | [`skills-validate.yml`](#skills-validateyml) | Validates `*/SKILL.md` and `agents/*.md` frontmatter |
 | [`release.yml`](#releaseyml) | Tag check, `uv build`, PyPI Trusted Publishing, GitHub Release |
 | [`dependabot-auto-merge.yml`](#dependabot-auto-mergeyml) | Turns on auto-merge (squash) for Dependabot PRs |
-| [`sonarqube.yml`](#sonarqubeyml) | SonarQube Cloud/Server analysis using coverage from `python-ci.yml` |
+| [`sonarqube.yml`](#sonarqubeyml) | SonarQube Cloud analysis using coverage from `python-ci.yml` (public repos only) |
 
 ---
 
@@ -160,16 +160,21 @@ jobs:
 
 ## `sonarqube.yml`
 
-Runs a SonarQube Cloud (default) or SonarQube Server analysis:
+Runs a SonarQube Cloud analysis:
 
-1. A small **gate** job decides whether to scan. It skips the scan, with a notice, when the PR author is `dependabot[bot]` or `SONAR_TOKEN` is empty. Dependabot and fork PRs don't get repository secrets, so the scan can't run there.
-2. The **scan** job checks out with `fetch-depth: 0`, downloads the coverage artifacts into `project-base-dir`, restores the `~/.sonar/cache` cache and runs `SonarSource/sonarqube-scan-action`. `SONAR_HOST_URL` is set only when `sonar-host-url` is not empty.
+1. A small **gate** job decides whether to scan. It skips the scan, with a notice, in any of these cases. The run stays green.
+   - **The repository is private.** The SonarQube Cloud free plan only analyzes public repositories. Visibility comes from the event payload, or from the GitHub API for events that don't include it. Making a repo public turns the scan on with no change to the caller.
+   - **The PR author is `dependabot[bot]`.** Dependabot PRs don't get repository secrets.
+   - **`SONAR_TOKEN` is empty.** This happens on fork PRs, or when the caller didn't pass the secret.
+2. The **scan** job checks out with `fetch-depth: 0`, downloads the coverage artifacts into the repo root, restores the `~/.sonar/cache` cache and runs `SonarSource/sonarqube-scan-action`.
+
+Because private repos are skipped, you can add this job to every repo's CI, public or private.
 
 **What the caller needs:**
 
 - **`needs:` on the python-ci job.** The coverage artifacts come from `python-ci.yml` in the same workflow run, so the scan has to wait for it.
 - **`secrets: inherit`**, or an explicit `secrets: { SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }} }`. Reusable workflows don't see the caller's secrets unless they're passed.
-- **A `sonar-project.properties` file** in `project-base-dir`. Downloaded artifacts are merged into that directory, so point the report paths at the files as they arrive:
+- **A `sonar-project.properties` file** at the repo root. Downloaded artifacts are merged into the repo root, so point the report paths at the files as they arrive:
 
   ```properties
   sonar.projectKey=YuvalShaffir_my-repo
@@ -184,10 +189,8 @@ Runs a SonarQube Cloud (default) or SonarQube Server analysis:
 
 | Input / secret | Type | Default | Description |
 | --- | --- | --- | --- |
-| `SONAR_TOKEN` (secret) | secret | **required** | SonarQube token |
-| `sonar-host-url` | string | `""` | SonarQube Server URL. Leave empty for SonarQube Cloud |
+| `SONAR_TOKEN` (secret) | secret | **required** | SonarQube Cloud token |
 | `coverage-artifacts` | string | `coverage-python` | Comma-separated artifact names to download, e.g. `coverage-python,coverage-node` |
-| `project-base-dir` | string | `"."` | Directory with `sonar-project.properties`. Artifacts are downloaded here |
 | `quality-gate-wait` | boolean | `false` | Passes `-Dsonar.qualitygate.wait=true`, so a failed quality gate fails the job |
 
 ```yaml
@@ -214,7 +217,6 @@ jobs:
     with:
       coverage-artifacts: coverage-python,coverage-node
       quality-gate-wait: true
-      # sonar-host-url: https://sonar.example.com  # SonarQube Server only
 ```
 
 ---
