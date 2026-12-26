@@ -23,8 +23,8 @@ on:
         default: false
     secrets:
       SONAR_TOKEN:
-        description: SonarQube Cloud token used by the scanner.
-        required: true
+        description: SonarQube Cloud token used by the scanner. The scan is skipped when it is missing.
+        required: false
 
 permissions:
   contents: read
