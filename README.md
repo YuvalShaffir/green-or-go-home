@@ -6,6 +6,7 @@ Shared GitHub Actions workflows for all my repos: lint, type-check, test, releas
 
 This setup was inspired by my genius friend Daniel Nachum ([@danielnachumdev](https://github.com/danielnachumdev)), whose [template](https://github.com/danielnachumdev/template), [skills](https://github.com/danielnachumdev/skills) and [quickpub](https://github.com/danielnachumdev/quickpub) repos showed me how a template, a skills library and shared CI fit together. Thanks, Daniel!
 
+## Info
 Every workflow here is a [reusable workflow](https://docs.github.com/en/actions/sharing-automations/reusing-workflows) (`on: workflow_call`). Call one from another repo with:
 
 ```yaml
