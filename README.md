@@ -176,7 +176,7 @@ Runs a SonarQube Cloud analysis:
 1. A small **gate** job decides whether to scan. It skips the scan, with a notice, in any of these cases. The run stays green.
    - **The repository is private.** The SonarQube Cloud free plan only analyzes public repositories. Visibility comes from the event payload, or from the GitHub API for events that don't include it. Making a repo public turns the scan on with no change to the caller.
    - **The PR author is `dependabot[bot]`.** Dependabot PRs don't get repository secrets.
-   - **`SONAR_TOKEN` is empty.** This happens on fork PRs, or when the caller didn't pass the secret.
+   - **`SONAR_TOKEN` is missing or empty.** This happens on fork PRs, when the repo has no such secret, or when the caller didn't pass it.
 2. The **scan** job checks out with `fetch-depth: 0`, downloads the coverage artifacts into the repo root, restores the `~/.sonar/cache` cache and runs `SonarSource/sonarqube-scan-action`.
 
 Because private repos are skipped, you can add this job to every repo's CI, public or private.
@@ -200,7 +200,7 @@ Because private repos are skipped, you can add this job to every repo's CI, publ
 
 | Input / secret | Type | Default | Description |
 | --- | --- | --- | --- |
-| `SONAR_TOKEN` (secret) | secret | **required** | SonarQube Cloud token |
+| `SONAR_TOKEN` (secret) | secret | none | SonarQube Cloud token. Without it, the scan is skipped |
 | `coverage-artifacts` | string | `coverage-python` | Comma-separated artifact names to download, e.g. `coverage-python,coverage-node` |
 | `quality-gate-wait` | boolean | `false` | Passes `-Dsonar.qualitygate.wait=true`, so a failed quality gate fails the job |
 
