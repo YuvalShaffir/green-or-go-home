@@ -1,0 +1,95 @@
+name: Python CI
+
+# Lint (ruff), format-check (ruff), type-check (mypy) and test (pytest + coverage)
+# a uv-managed Python project across a matrix of Python versions.
+
+on:
+  workflow_call:
+    inputs:
+      python-versions:
+        description: JSON list of Python versions to test against.
+        type: string
+        default: '["3.11", "3.12", "3.13"]'
+      coverage-min:
+        description: Minimum total coverage percentage; pytest fails below it.
+        type: number
+        default: 80
+      working-directory:
+        description: Directory that contains pyproject.toml, relative to the repo root.
+        type: string
+        default: "."
+      mypy-args:
+        description: >-
+          Arguments passed to mypy. Set to "" to rely solely on [tool.mypy] in
+          pyproject.toml (e.g. its `files` setting).
+        type: string
+        default: "."
+
+permissions:
+  contents: read
+
+jobs:
+  detect:
+    name: Detect Python project
+    runs-on: ubuntu-latest
+    outputs:
+      has-pyproject: ${{ steps.check.outputs.has-pyproject }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: check
+        env:
+          WORKDIR: ${{ inputs.working-directory }}
+        run: |
+          if [ -f "$WORKDIR/pyproject.toml" ]; then
+            echo "has-pyproject=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice title=Python CI skipped::No pyproject.toml in '$WORKDIR'; skipping lint, type-check and tests."
+            echo "has-pyproject=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  test:
+    name: Python ${{ matrix.python-version }}
+    needs: detect
+    if: needs.detect.outputs.has-pyproject == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ${{ fromJSON(inputs.python-versions) }}
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: ${{ matrix.python-version }}
+          working-directory: ${{ inputs.working-directory }}
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --all-groups
+
+      - name: Ruff lint
+        run: uv run ruff check --output-format=github .
+
+      - name: Ruff format
+        run: uv run ruff format --check .
+
+      - name: Mypy
+        env:
+          MYPY_ARGS: ${{ inputs.mypy-args }}
+        run: |
+          # MYPY_ARGS is intentionally word-split so it can hold several arguments.
+          # shellcheck disable=SC2086
+          uv run mypy $MYPY_ARGS
+
+      - name: Pytest
+        env:
+          COVERAGE_MIN: ${{ inputs.coverage-min }}
+        run: uv run pytest --cov --cov-report=term-missing --cov-fail-under="$COVERAGE_MIN"
